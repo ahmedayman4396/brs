@@ -196,6 +196,7 @@ const FORMS = {
       <div>${field('Method', methodSel())}</div>
     </div>
     ${field('Payment date', dateIn('payDate', today()))}
+    ${field('Received by', `<input id="receivedBy" value="${esc(D.receiver || '')}">`)}
     ${field('Reference / details', '<input id="ref">')}
     ${field('Next due date', dateIn('nextDue'))}
     ${field('Notes', '<input id="notes">')}
@@ -213,6 +214,7 @@ const FORMS = {
       <div>${field('Method', methodSel())}</div>
     </div>
     ${field('Reference / details', '<input id="ref" placeholder="e.g. last 4 digits or transfer ID">')}
+    ${field('Received by', `<input id="receivedBy" value="${esc(D.receiver || '')}">`)}
     ${field('Next due date', dateIn('nextDue'))}
     ${field('Notes', '<input id="notes">')}
     <button id="go" class="g">Save payment &amp; issue receipt</button>`,
@@ -335,7 +337,7 @@ const WIRE = {
 };
 
 function collect(mode) {
-  const ids = ['group', 'groupName', 'startDate', 'startTime', 'sessions', 'date', 'payDate', 'child', 'phone', 'price', 'discount', 'firstPayment', 'method', 'ref', 'nextDue', 'notes',
+  const ids = ['receivedBy', 'group', 'groupName', 'startDate', 'startTime', 'sessions', 'date', 'payDate', 'child', 'phone', 'price', 'discount', 'firstPayment', 'method', 'ref', 'nextDue', 'notes',
                'enrollment', 'amount', 'venue', 'hours', 'rate', 'purpose', 'category', 'description'];
   const f = {};
   ids.forEach(id => { if ($(id)) f[id] = $(id).value; });
