@@ -44,6 +44,7 @@
   .item .m { font-size: 12px; color: #5f6368; }
   .item .a { font-weight: 700; text-align: right; }
   .x { text-decoration: line-through; color: #9aa0a6; }
+  .gcard { cursor: pointer; }
   nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; display: flex; border-top: 1px solid #ddd; }
   nav a { flex: 1; text-align: center; padding: 8px 2px 10px; font-size: 11px; color: #5f6368; text-decoration: none; }
   nav a b { display: block; font-size: 20px; }
@@ -62,6 +63,7 @@
 <main id="main">Loading…</main>
 <nav id="nav" class="hide">
   <a data-v="home"><b>🏠</b>Home</a>
+  <a data-v="groups"><b>👥</b>Groups</a>
   <a data-v="payment"><b>💵</b>Payment</a>
   <a data-v="enroll"><b>➕</b>Enroll</a>
   <a data-v="venue"><b>🏢</b>Venue</a>
@@ -73,6 +75,7 @@ let PIN = '';
 let D = null;
 let VIEW = 'home';
 let PRESELECT = '';
+let PRESELECT_GROUP = '';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -139,8 +142,10 @@ function show(v) {
   VIEW = v;
   clearErr();
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
-  $('sub').textContent = { home: 'Overview', payment: 'Record payment', enroll: 'New enrollment', venue: 'Venue booking', expense: 'Expense' }[v] || '';
+  $('sub').textContent = { home: 'Overview', groups: 'Groups', group: 'New group', payment: 'Record payment', enroll: 'New enrollment', venue: 'Venue booking', expense: 'Expense' }[v] || '';
   if (v === 'home') return homeView();
+  if (v === 'groups') return groupsView();
+  if (v === 'group') document.querySelector('nav a[data-v=groups]').classList.add('on');
   $('main').innerHTML = `<div class="card">${FORMS[v]()}</div>`;
   WIRE[v]();
   if ($('go')) $('go').onclick = () => submit(v);
@@ -174,6 +179,7 @@ function homeView() {
 
 const FORMS = {
   enroll: () => `
+    ${field('Group', `<select id="group">${opt('', '— No group —')}${D.groups.map(g => opt(g.id, `${g.name} — ${g.course} (${g.day} ${g.time})`, g.id === PRESELECT_GROUP)).join('')}</select>`)}
     ${field('Course start date', dateIn('date', today()))}
     ${field('Child name', '<input id="child">')}
     ${field('Parent phone', '<input id="phone" inputmode="tel" placeholder="01xxxxxxxxx">')}
@@ -211,6 +217,24 @@ const FORMS = {
     ${field('Notes', '<input id="notes">')}
     <button id="go" class="g">Save payment &amp; issue receipt</button>`,
 
+  group: () => `
+    ${field('Group name', '<input id="groupName" placeholder="e.g. Arduino — Thursday 5 PM">')}
+    ${field('Course', `<select id="courseSel">${opt('', '— Select —')}${D.courses.map(c => opt(c.name)).join('')}${opt('__other', '+ New course…')}</select>
+      <input id="courseOther" class="hide" placeholder="New course name (saved to the list)">`)}
+    ${field('Price per child', '<input type="number" inputmode="decimal" id="price" min="0">')}
+    ${field('Venue', `<select id="venue">${opt('', '— Select —')}${D.venues.map(v => opt(v.name, `${v.name} — ${money(v.rate)} / hour`)).join('')}</select>`)}
+    <div class="row">
+      <div>${field('First session', dateIn('startDate', today()))}</div>
+      <div>${field('Start time', '<input type="time" id="startTime" value="17:00">')}</div>
+    </div>
+    <div class="row">
+      <div>${field('Session length (hours)', '<input type="number" inputmode="decimal" id="hours" min="0.5" step="0.5" value="2">')}</div>
+      <div>${field('Number of sessions', '<input type="number" inputmode="numeric" id="sessions" min="1" max="100" value="8">')}</div>
+    </div>
+    <div class="info" id="calc"></div>
+    ${field('Notes', '<input id="notes">')}
+    <button id="go">Create group</button>`,
+
   venue: () => `
     ${field('Date', dateIn('date', today()))}
     ${field('Venue', `<select id="venue">${opt('', '— Select —')}${D.venues.map(v => opt(v.name, `${v.name} — ${money(v.rate)} / hour`)).join('')}</select>`)}
@@ -246,7 +270,19 @@ const WIRE = {
       if (c && c.price) $('price').value = c.price;
       calc();
     };
+    const pickGroup = () => {
+      const g = D.groups.find(x => x.id === val('group'));
+      if (!g) return;
+      if (!D.courses.some(c => c.name === g.course)) $('courseSel').insertAdjacentHTML('beforeend', opt(g.course));
+      $('courseSel').value = g.course;
+      $('courseOther').classList.add('hide');
+      if (g.price) $('price').value = g.price;
+      $('date').value = g.startDate.replace(/\//g, '-');
+      calc();
+    };
+    $('group').onchange = pickGroup;
     ['price', 'discount', 'firstPayment'].forEach(id => $(id).oninput = calc);
+    pickGroup();
     calc();
   },
   payment() {
@@ -264,6 +300,27 @@ const WIRE = {
     $('amount').oninput = calc;
     calc();
   },
+  group() {
+    const calc = () => {
+      const v = D.venues.find(x => x.name === val('venue'));
+      const n = Math.round(numv('sessions')), h = numv('hours');
+      const d = val('startDate') ? new Date(val('startDate') + 'T00:00') : null;
+      if (!d || !n) { $('calc').textContent = 'Fill in the dates to see the schedule'; return; }
+      const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * (n - 1));
+      const day = d.toLocaleDateString('en-US', { weekday: 'long' });
+      const fmt = x => x.getFullYear() + '/' + String(x.getMonth() + 1).padStart(2, '0') + '/' + String(x.getDate()).padStart(2, '0');
+      $('calc').innerHTML = `Every <b>${day}</b> at <b>${esc(val('startTime'))}</b> for <b>${h || 0} h</b><br>` +
+        `${n} sessions: <b>${fmt(d)}</b> → <b>${fmt(end)}</b>` +
+        (v ? `<br>Venue cost: ${n} × ${h} h × ${money(v.rate)} = <b>${money(n * h * v.rate)}</b>` : '');
+    };
+    $('courseSel').onchange = () => {
+      $('courseOther').classList.toggle('hide', $('courseSel').value !== '__other');
+      const c = D.courses.find(x => x.name === $('courseSel').value);
+      if (c && c.price) $('price').value = c.price;
+    };
+    ['venue', 'startDate', 'startTime', 'hours', 'sessions'].forEach(id => { $(id).oninput = calc; $(id).onchange = calc; });
+    calc();
+  },
   venue() {
     const calc = () => $('calc').innerHTML = `Cost: <b>${money(numv('hours') * numv('rate'))}</b>`;
     $('venue').onchange = () => {
@@ -278,11 +335,12 @@ const WIRE = {
 };
 
 function collect(mode) {
-  const ids = ['date', 'payDate', 'child', 'phone', 'price', 'discount', 'firstPayment', 'method', 'ref', 'nextDue', 'notes',
+  const ids = ['group', 'groupName', 'startDate', 'startTime', 'sessions', 'date', 'payDate', 'child', 'phone', 'price', 'discount', 'firstPayment', 'method', 'ref', 'nextDue', 'notes',
                'enrollment', 'amount', 'venue', 'hours', 'rate', 'purpose', 'category', 'description'];
   const f = {};
   ids.forEach(id => { if ($(id)) f[id] = $(id).value; });
-  if (mode === 'enroll') f.course = $('courseSel').value === '__other' ? val('courseOther') : val('courseSel');
+  if ($('makeup')) f.makeup = $('makeup').checked;
+  if (mode === 'enroll' || mode === 'group') f.course = $('courseSel').value === '__other' ? val('courseOther') : val('courseSel');
   return f;
 }
 
@@ -293,8 +351,10 @@ function submit(mode) {
   btn.textContent = 'Saving…';
   api('submitForm', mode, collect(mode)).then(res => {
     PRESELECT = '';
+    PRESELECT_GROUP = '';
     refreshData();
     if (res.receipt) return openReceipt(res.receipt, res.message);
+    if (res.group) return groupDetail(res.group, res.message);
     $('main').innerHTML = `<div class="card"><div class="ok">✅ ${esc(res.message)}</div>
       <button id="again">Add another</button><button class="s" id="home">Home</button></div>`;
     $('again').onclick = () => show(mode);
@@ -308,6 +368,80 @@ function submit(mode) {
 
 function refreshData() {
   api('getAppData').then(d => { D = d; if (VIEW === 'home') homeView(); }).catch(() => {});
+}
+
+/* ---------- Groups ---------- */
+function groupsView() {
+  const list = D.groups.length ? D.groups.map(g => `
+    <div class="card gcard" data-gid="${esc(g.id)}">
+      <div class="item" style="border:0;padding:0">
+        <div><div class="t">${esc(g.name)}</div>
+        <div class="m">${esc(g.course)} · ${esc(g.day)} ${esc(g.time)} · ${esc(g.venue)}</div></div>
+        <div class="a">${g.kids} 👦</div>
+      </div>
+      <div class="m" style="margin-top:6px">Session ${Math.min(g.done + 1, g.sessions)} of ${g.sessions}` +
+      `${g.nextDate ? ' · next ' + esc(g.nextDate) : ' · finished'}</div>
+      <div class="m">Collected <b class="pos">${money(g.paid)}</b> · Remaining <b class="neg">${money(g.remaining)}</b> · Venue ${money(g.venueCost)}</div>
+    </div>`).join('') : '<div class="card m">No groups yet.</div>';
+  $('main').innerHTML = `<button id="newg" style="margin:0 0 12px">+ New group</button>${list}`;
+  $('newg').onclick = () => show('group');
+  document.querySelectorAll('[data-gid]').forEach(el => el.onclick = () => groupDetail(el.dataset.gid));
+}
+
+function groupDetail(id, message) {
+  clearErr();
+  VIEW = 'groupDetail';
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === 'groups'));
+  $('main').innerHTML = (message ? `<div class="ok" style="margin-bottom:12px">✅ ${esc(message)}</div>` : '') + 'Loading group…';
+  api('getGroupDetail', id).then(g => {
+    $('sub').textContent = g.name;
+    const ses = g.sessionList.map(x => `
+      <div class="item">
+        <div><div class="t ${x.cancelled ? 'x' : ''}">${x.cancelled ? 'Cancelled' : 'Session ' + x.no}</div>
+        <div class="m">${esc(x.date)} · ${esc(x.time)}${x.notes ? ' · ' + esc(x.notes) : ''}</div></div>
+        <div>${x.cancelled ? '' : x.past ? '<span class="m">Done</span>' :
+          `<button class="r cbtn" data-sid="${esc(x.id)}" style="margin:0;padding:6px 10px;font-size:13px;width:auto">Cancel</button>`}</div>
+      </div>`).join('');
+    const kids = g.students.length ? g.students.map(k => `
+      <div class="item" data-enr="${esc(k.id)}">
+        <div><div class="t">${esc(k.child)}</div><div class="m">${esc(k.status)}${k.nextDue && k.remaining > 0 ? ' · due ' + esc(k.nextDue) : ''}</div></div>
+        <div class="a ${k.remaining > 0 ? 'neg' : 'pos'}">${k.remaining > 0 ? money(k.remaining) + ' left' : 'Paid'}</div>
+      </div>`).join('') : '<div class="m">No children enrolled yet.</div>';
+    $('main').innerHTML = (message ? `<div class="ok" style="margin-bottom:12px">✅ ${esc(message)}</div>` : '') + `
+      <div class="card">
+        <h3>${esc(g.name)}</h3>
+        <div class="m">${esc(g.course)} · ${money(g.price)} per child</div>
+        <div class="m">Every ${esc(g.day)} at ${esc(g.time)} · ${g.hours} h · ${esc(g.venue)}</div>
+        <div class="m">${esc(g.startDate)} → ${esc(g.endDate)} · ${g.sessions} sessions</div>
+        <div class="m">Collected <b class="pos">${money(g.paid)}</b> · Remaining <b class="neg">${money(g.remaining)}</b> · Venue cost ${money(g.venueCost)}</div>
+      </div>
+      <div class="card"><h3>Children (${g.students.length})</h3>${kids}
+        <button id="addkid" style="margin-top:10px">+ Enroll a child in this group</button></div>
+      <div class="card"><h3>Sessions</h3>${ses}</div>
+      <div id="cbox" class="card hide">
+        <h3>Cancel session</h3>
+        ${field('Reason', '<input id="reason" placeholder="e.g. holiday">')}
+        <label style="display:flex;gap:8px;align-items:center;font-weight:600">
+          <input type="checkbox" id="makeup" checked style="width:auto;margin:0"> Add a make-up session at the end</label>
+        <button class="r" id="cgo">Confirm cancel</button>
+        <button class="s" id="cno">Keep session</button>
+      </div>
+      <button class="s" id="back">All groups</button>`;
+    $('back').onclick = () => show('groups');
+    $('addkid').onclick = () => { PRESELECT_GROUP = g.id; show('enroll'); };
+    document.querySelectorAll('[data-enr]').forEach(el => el.onclick = () => { PRESELECT = el.dataset.enr; show('payment'); });
+    let sid = '';
+    document.querySelectorAll('.cbtn').forEach(b => b.onclick = () => {
+      sid = b.dataset.sid; $('cbox').classList.remove('hide'); $('cbox').scrollIntoView({ behavior: 'smooth' });
+    });
+    $('cno').onclick = () => $('cbox').classList.add('hide');
+    $('cgo').onclick = () => {
+      $('cgo').disabled = true;
+      api('cancelSession', sid, val('reason'), $('makeup').checked)
+        .then(r => { refreshData(); groupDetail(id, r.message); })
+        .catch(e => { showErr(e); $('cgo').disabled = false; });
+    };
+  }).catch(showErr);
 }
 
 /* ---------- Receipt ---------- */
