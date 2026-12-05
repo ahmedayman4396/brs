@@ -198,6 +198,9 @@ const FORMS = {
       <div>${field('Discount', '<input type="number" inputmode="decimal" id="discount" min="0" value="0">')}</div>
     </div>
     <div class="info" id="calc"></div>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:600">
+      <input type="checkbox" id="payLater" style="width:auto;margin:0"> Pay later (no payment now)</label>
+    <div id="payBox">
     <h4>Down payment (optional)</h4>
     <div class="row">
       <div>${field('Amount', '<input type="number" inputmode="decimal" id="firstPayment" min="0">')}</div>
@@ -206,6 +209,7 @@ const FORMS = {
     ${field('Payment date', dateIn('payDate', today()))}
     ${field('Received by', `<input id="receivedBy" value="${esc(D.receiver || '')}">`)}
     ${field('Reference / details', '<input id="ref">')}
+    </div>
     ${field('Next due date', dateIn('nextDue'))}
     ${field('Notes', '<input id="notes">')}
     <button id="go">Save enrollment</button>`,
@@ -272,7 +276,18 @@ const WIRE = {
   enroll() {
     const calc = () => {
       const net = numv('price') - numv('discount');
-      $('calc').innerHTML = `Net: <b>${money(net)}</b> — Remaining after down payment: <b>${money(net - numv('firstPayment'))}</b>`;
+      $('calc').innerHTML = $('payLater').checked
+        ? `Net: <b>${money(net)}</b> — Nothing paid now, full amount stays due: <b>${money(net)}</b>`
+        : `Net: <b>${money(net)}</b> — Remaining after down payment: <b>${money(net - numv('firstPayment'))}</b>`;
+    };
+    $('payLater').onchange = () => {
+      const later = $('payLater').checked;
+      $('payBox').classList.toggle('hide', later);
+      if (later) {
+        $('firstPayment').value = '';
+        if (!val('nextDue')) $('nextDue').value = val('date') || today();
+      }
+      calc();
     };
     $('courseSel').onchange = () => {
       $('courseOther').classList.toggle('hide', $('courseSel').value !== '__other');
@@ -350,6 +365,7 @@ function collect(mode) {
   const f = {};
   ids.forEach(id => { if ($(id)) f[id] = $(id).value; });
   if ($('makeup')) f.makeup = $('makeup').checked;
+  if ($('payLater') && $('payLater').checked) { f.firstPayment = ''; f.method = ''; f.ref = ''; f.notes = f.notes ? f.notes : 'Pay later (deferred)'; }
   if (mode === 'enroll' || mode === 'group') f.course = $('courseSel').value === '__other' ? val('courseOther') : val('courseSel');
   return f;
 }
