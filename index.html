@@ -177,8 +177,8 @@ const FORMS = {
     ${field('Course start date', dateIn('date', today()))}
     ${field('Child name', '<input id="child">')}
     ${field('Parent phone', '<input id="phone" inputmode="tel" placeholder="01xxxxxxxxx">')}
-    ${field('Course', `<select id="courseSel">${opt('', '— Select —')}${D.courses.map(c => opt(c.name)).join('')}${opt('__other', 'Other course…')}</select>
-      <input id="courseOther" class="hide" placeholder="Course name">`)}
+    ${field('Course', `<select id="courseSel">${opt('', '— Select —')}${D.courses.map(c => opt(c.name)).join('')}${opt('__other', '+ New course…')}</select>
+      <input id="courseOther" class="hide" placeholder="New course name (saved to the list)">`)}
     <div class="row">
       <div>${field('Price', '<input type="number" inputmode="decimal" id="price" min="0">')}</div>
       <div>${field('Discount', '<input type="number" inputmode="decimal" id="discount" min="0" value="0">')}</div>
