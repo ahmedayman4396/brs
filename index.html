@@ -45,6 +45,11 @@
   .item .a { font-weight: 700; text-align: right; }
   .x { text-decoration: line-through; color: #9aa0a6; }
   .gcard { cursor: pointer; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; }
+  .tabs button { width: auto; margin: 0; padding: 8px 12px; font-size: 13px; white-space: nowrap; background: #e8eaed; color: #202124; }
+  .tabs button.on { background: #1a73e8; color: #fff; }
+  .del { width: auto !important; margin: 0 0 0 8px !important; padding: 6px 10px !important; font-size: 13px !important; background: #fce8e6 !important; color: #a50e0e !important; }
+  .del.sure { background: #a50e0e !important; color: #fff !important; }
   nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; display: flex; border-top: 1px solid #ddd; }
   nav a { flex: 1; text-align: center; padding: 8px 2px 10px; font-size: 11px; color: #5f6368; text-decoration: none; }
   nav a b { display: block; font-size: 20px; }
@@ -142,9 +147,10 @@ function show(v) {
   VIEW = v;
   clearErr();
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
-  $('sub').textContent = { home: 'Overview', groups: 'Groups', group: 'New group', payment: 'Record payment', enroll: 'New enrollment', venue: 'Venue booking', expense: 'Expense' }[v] || '';
+  $('sub').textContent = { home: 'Overview', groups: 'Groups', group: 'New group', records: 'Manage records', payment: 'Record payment', enroll: 'New enrollment', venue: 'Venue booking', expense: 'Expense' }[v] || '';
   if (v === 'home') return homeView();
   if (v === 'groups') return groupsView();
+  if (v === 'records') return recordsView('payments');
   if (v === 'group') document.querySelector('nav a[data-v=groups]').classList.add('on');
   $('main').innerHTML = `<div class="card">${FORMS[v]()}</div>`;
   WIRE[v]();
@@ -168,11 +174,13 @@ function homeView() {
       <div class="m">${esc(e.course)} · due ${esc(e.nextDue)}</div></div>
       <div class="a neg">${money(e.remaining)}</div></div>`).join('');
   $('main').innerHTML = `
+    <button class="s" id="manage" style="margin:0 0 12px">🗂 Manage records (view / delete)</button>
     <div class="stats">${stat(0, 'pos')}${stat(1)}${stat(2)}${stat(3)}${stat(4)}${stat(5, 'neg')}${stat(6)}${stat(8)}</div>
     ${due ? `<div class="card" style="margin-top:12px"><h3>Due now / overdue</h3>${due}</div>` : ''}
     <div class="card" style="margin-top:12px"><h3>Recent payments</h3>${recent}</div>
     <button class="s" id="refresh">Refresh</button>`;
   $('refresh').onclick = () => load();
+  $('manage').onclick = () => show('records');
   document.querySelectorAll('[data-no]').forEach(el => el.onclick = () => openReceipt(el.dataset.no));
   document.querySelectorAll('[data-enr]').forEach(el => el.onclick = () => { PRESELECT = el.dataset.enr; show('payment'); });
 }
@@ -443,6 +451,56 @@ function groupDetail(id, message) {
         .then(r => { refreshData(); groupDetail(id, r.message); })
         .catch(e => { showErr(e); $('cgo').disabled = false; });
     };
+  }).catch(showErr);
+}
+
+/* ---------- Manage records ---------- */
+const REC_TYPES = {
+  payments: { label: 'Payments', note: 'Deleting a payment removes it and its receipt PDF; the child\'s balance updates automatically.' },
+  enrollments: { label: 'Enrollments', note: 'Deleting an enrollment also deletes all of its payments.' },
+  groups: { label: 'Groups', note: 'Deleting a group deletes its sessions; children stay enrolled but without a group.' },
+  venues: { label: 'Venue bookings', note: 'Manual venue bookings (group sessions are managed inside each group).' },
+  expenses: { label: 'Expenses', note: '' }
+};
+
+function recordsView(type, message) {
+  clearErr();
+  VIEW = 'records';
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === 'home'));
+  $('sub').textContent = 'Manage records';
+  const tabs = Object.keys(REC_TYPES).map(k =>
+    `<button data-t="${k}" class="${k === type ? 'on' : ''}">${REC_TYPES[k].label}</button>`).join('');
+  const head = (message ? `<div class="ok" style="margin-bottom:12px">✅ ${esc(message)}</div>` : '') +
+    `<div class="tabs">${tabs}</div>` +
+    (REC_TYPES[type].note ? `<div class="info" style="margin:0 0 12px">${esc(REC_TYPES[type].note)}</div>` : '');
+  $('main').innerHTML = head + '<div class="card">Loading…</div>';
+  const bindTabs = () => document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => recordsView(b.dataset.t));
+  bindTabs();
+  api('listRecords', type).then(rows => {
+    const list = rows.length ? rows.map((r, i) => `
+      <div class="item">
+        <div style="min-width:0"><div class="t ${r.cancelled ? 'x' : ''}">${esc(r.title)}</div>
+        <div class="m">${esc(r.sub)}</div></div>
+        <div style="display:flex;align-items:center">
+          <span class="a">${money(r.amount)}</span>
+          <button class="del" data-i="${i}">Delete</button>
+        </div>
+      </div>`).join('') : '<div class="m">Nothing here.</div>';
+    $('main').innerHTML = head + `<div class="card">${list}</div><button class="s" id="back">Home</button>`;
+    bindTabs();
+    $('back').onclick = () => show('home');
+    document.querySelectorAll('.del').forEach(b => b.onclick = () => {
+      if (!b.classList.contains('sure')) {
+        document.querySelectorAll('.del.sure').forEach(x => { x.classList.remove('sure'); x.textContent = 'Delete'; });
+        b.classList.add('sure'); b.textContent = 'Sure?';
+        return;
+      }
+      const r = rows[Number(b.dataset.i)];
+      b.disabled = true; b.textContent = '…';
+      api('deleteRecord', type, r.id, r.fp || '')
+        .then(res => { refreshData(); recordsView(type, res.message + ': ' + r.title); })
+        .catch(e => { showErr(e); b.disabled = false; b.textContent = 'Delete'; b.classList.remove('sure'); });
+    });
   }).catch(showErr);
 }
 
