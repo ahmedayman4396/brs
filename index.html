@@ -174,7 +174,7 @@ function homeView() {
 
 const FORMS = {
   enroll: () => `
-    ${field('Enrollment date', dateIn('date', today()))}
+    ${field('Course start date', dateIn('date', today()))}
     ${field('Child name', '<input id="child">')}
     ${field('Parent phone', '<input id="phone" inputmode="tel" placeholder="01xxxxxxxxx">')}
     ${field('Course', `<select id="courseSel">${opt('', '— Select —')}${D.courses.map(c => opt(c.name)).join('')}${opt('__other', 'Other course…')}</select>
@@ -189,6 +189,7 @@ const FORMS = {
       <div>${field('Amount', '<input type="number" inputmode="decimal" id="firstPayment" min="0">')}</div>
       <div>${field('Method', methodSel())}</div>
     </div>
+    ${field('Payment date', dateIn('payDate', today()))}
     ${field('Reference / details', '<input id="ref">')}
     ${field('Next due date', dateIn('nextDue'))}
     ${field('Notes', '<input id="notes">')}
@@ -277,7 +278,7 @@ const WIRE = {
 };
 
 function collect(mode) {
-  const ids = ['date', 'child', 'phone', 'price', 'discount', 'firstPayment', 'method', 'ref', 'nextDue', 'notes',
+  const ids = ['date', 'payDate', 'child', 'phone', 'price', 'discount', 'firstPayment', 'method', 'ref', 'nextDue', 'notes',
                'enrollment', 'amount', 'venue', 'hours', 'rate', 'purpose', 'category', 'description'];
   const f = {};
   ids.forEach(id => { if ($(id)) f[id] = $(id).value; });
