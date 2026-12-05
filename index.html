@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>BRS — Beyond Reality School</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, Roboto, Arial, sans-serif; margin: 0; background: #f5f6f8; color: #202124; padding-bottom: 76px; }
+  header { background: #fff; color: #202124; padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #f7941d; position: sticky; top: 0; z-index: 5; }
+  header img { height: 46px; display: block; }
+  header small { font-weight: 600; color: #5f6368; font-size: 13px; }
+  .login-logo { display: block; width: 220px; max-width: 70%; margin: 10px auto 18px; }
+  main { padding: 12px; }
+  .card { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h3 { margin: 0 0 10px; font-size: 15px; color: #1a73e8; }
+  h4 { margin: 18px 0 0; color: #1a73e8; border-top: 1px solid #eee; padding-top: 10px; font-size: 14px; }
+  label { display: block; margin-top: 10px; font-weight: 600; font-size: 13px; color: #444; }
+  input, select { width: 100%; padding: 11px; margin-top: 4px; font-size: 16px; border: 1px solid #ccc; border-radius: 8px; background: #fff; font-family: inherit; }
+  .row { display: flex; gap: 8px; } .row > div { flex: 1; min-width: 0; }
+  button { width: 100%; padding: 13px; margin-top: 14px; font-size: 16px; border: 0; border-radius: 8px; background: #1a73e8; color: #fff; font-weight: 600; font-family: inherit; }
+  button.s { background: #e8eaed; color: #202124; }
+  button.g { background: #0b8043; }
+  button.r { background: #fce8e6; color: #a50e0e; }
+  button:disabled { opacity: .55; }
+  .info { background: #f1f3f4; padding: 10px; border-radius: 8px; margin-top: 10px; line-height: 1.6; font-size: 14px; }
+  .ok { background: #e6f4ea; color: #0d652d; padding: 12px; border-radius: 8px; font-weight: 600; }
+  .err { background: #fce8e6; color: #a50e0e; padding: 10px; border-radius: 8px; margin: 0 12px 12px; font-weight: 600; }
+  .hide { display: none !important; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: #fff; border-radius: 10px; padding: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .stat .l { font-size: 11px; color: #5f6368; }
+  .stat .v { font-size: 16px; font-weight: 700; margin-top: 4px; }
+  .neg { color: #a50e0e; } .pos { color: #0d652d; }
+  .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; }
+  .item:last-child { border-bottom: 0; }
+  .item .t { font-weight: 600; font-size: 14px; }
+  .item .m { font-size: 12px; color: #5f6368; }
+  .item .a { font-weight: 700; text-align: right; }
+  .x { text-decoration: line-through; color: #9aa0a6; }
+  nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; display: flex; border-top: 1px solid #ddd; }
+  nav a { flex: 1; text-align: center; padding: 8px 2px 10px; font-size: 11px; color: #5f6368; text-decoration: none; }
+  nav a b { display: block; font-size: 20px; }
+  nav a.on { color: #1a73e8; font-weight: 700; }
+  iframe { width: 100%; height: 560px; border: 0; background: #fff; border-radius: 10px; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btns button, .btns a { margin-top: 8px; }
+  a.btn { display: block; text-align: center; padding: 13px; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 15px; margin-top: 8px; }
+  a.wa { background: #25d366; color: #fff; }
+  a.pdf { background: #e8f0fe; color: #1a73e8; }
+</style>
+</head>
+<body>
+<header><img src="logo.png" alt="Beyond Reality School"><small id="sub"></small></header>
+<div id="err" class="err hide"></div>
+<main id="main">Loading…</main>
+<nav id="nav" class="hide">
+  <a data-v="home"><b>🏠</b>Home</a>
+  <a data-v="payment"><b>💵</b>Payment</a>
+  <a data-v="enroll"><b>➕</b>Enroll</a>
+  <a data-v="venue"><b>🏢</b>Venue</a>
+  <a data-v="expense"><b>🧾</b>Expense</a>
+</nav>
+
+<script>
+let PIN = '';
+let D = null;
+let VIEW = 'home';
+let PRESELECT = '';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => Number(n || 0).toLocaleString('en-US', {maximumFractionDigits: 2}) + ' EGP';
+const val = id => $(id) ? $(id).value : '';
+const numv = id => Number(val(id) || 0);
+function today() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+const opt = (v, t, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(t == null ? v : t)}</option>`;
+const field = (label, html) => `<label>${label}</label>${html}`;
+const methodSel = () => `<select id="method">${opt('', '— Select —')}${D.methods.map(m => opt(m)).join('')}</select>`;
+const dateIn = (id, v) => `<input type="date" id="${id}" value="${v || ''}">`;
+
+function store(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
+function recall(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+
+function showErr(e) {
+  const msg = e && e.message ? e.message : String(e);
+  $('err').textContent = '⚠️ ' + msg;
+  $('err').classList.remove('hide');
+  if (/Wrong PIN|Set an App PIN/.test(msg)) { store('brs_pin', null); PIN = ''; loginView(); }
+}
+function clearErr() { $('err').classList.add('hide'); }
+
+// Backend: the Apps Script web app. Called without cookies, so multiple Google accounts never get in the way.
+const API_URL = 'https://script.google.com/macros/s/AKfycbyGwAlHHqRuUqV8dGcjf88BvlmBthfSgqrcfVkRi4gV3Ed20L3LCWq9YReKtazF5FGT/exec';
+function api(fn, ...args) {
+  return fetch(API_URL, {
+    method: 'POST',
+    body: JSON.stringify({ fn: fn, pin: PIN, args: args }),
+    credentials: 'omit',
+    redirect: 'follow'
+  })
+    .then(r => { if (!r.ok) throw new Error('Server error (' + r.status + ')'); return r.json(); })
+    .catch(e => { if (e instanceof SyntaxError || e instanceof TypeError) throw new Error('Connection problem, try again'); throw e; })
+    .then(j => { if (!j.ok) throw new Error(j.error || 'Unknown error'); return j.data; });
+}
+
+/* ---------- Login ---------- */
+function loginView() {
+  $('nav').classList.add('hide');
+  $('main').innerHTML = `<div class="card"><img class="login-logo" src="logo.png" alt="Beyond Reality School"><h3>Enter PIN</h3>
+    <input type="password" id="pin" inputmode="numeric" autocomplete="off">
+    <button id="go">Open</button></div>`;
+  $('go').onclick = () => { PIN = val('pin').trim(); load(true); };
+  $('pin').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
+}
+
+function load(fromLogin) {
+  clearErr();
+  if (!fromLogin) $('main').innerHTML = 'Loading…';
+  api('getAppData').then(d => {
+    D = d;
+    store('brs_pin', PIN);
+    $('nav').classList.remove('hide');
+    show(VIEW);
+  }).catch(showErr);
+}
+
+/* ---------- Views ---------- */
+function show(v) {
+  VIEW = v;
+  clearErr();
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
+  $('sub').textContent = { home: 'Overview', payment: 'Record payment', enroll: 'New enrollment', venue: 'Venue booking', expense: 'Expense' }[v] || '';
+  if (v === 'home') return homeView();
+  $('main').innerHTML = `<div class="card">${FORMS[v]()}</div>`;
+  WIRE[v]();
+  if ($('go')) $('go').onclick = () => submit(v);
+  window.scrollTo(0, 0);
+}
+
+function homeView() {
+  const s = D.summary;
+  const pick = i => s[i] || { label: '', value: 0 };
+  const stat = (i, cls) => `<div class="stat"><div class="l">${esc(pick(i).label)}</div>
+    <div class="v ${cls || (pick(i).value < 0 ? 'neg' : '')}">${money(pick(i).value)}</div></div>`;
+  const recent = D.recent.length ? D.recent.map(p => `
+    <div class="item" data-no="${esc(p.no)}">
+      <div><div class="t ${p.cancelled ? 'x' : ''}">${esc(p.child)}</div>
+      <div class="m">${esc(p.no)} · ${esc(p.date)} · ${esc(p.method)}</div></div>
+      <div class="a ${p.cancelled ? 'x' : ''}">${money(p.amount)}</div></div>`).join('')
+    : '<div class="m">No payments yet.</div>';
+  const due = D.enrollments.filter(e => e.nextDue && e.nextDue <= today().replace(/-/g, '/'))
+    .map(e => `<div class="item" data-enr="${esc(e.id)}"><div><div class="t">${esc(e.child)}</div>
+      <div class="m">${esc(e.course)} · due ${esc(e.nextDue)}</div></div>
+      <div class="a neg">${money(e.remaining)}</div></div>`).join('');
+  $('main').innerHTML = `
+    <div class="stats">${stat(0, 'pos')}${stat(1)}${stat(2)}${stat(3)}${stat(4)}${stat(5, 'neg')}${stat(6)}${stat(8)}</div>
+    ${due ? `<div class="card" style="margin-top:12px"><h3>Due now / overdue</h3>${due}</div>` : ''}
+    <div class="card" style="margin-top:12px"><h3>Recent payments</h3>${recent}</div>
+    <button class="s" id="refresh">Refresh</button>`;
+  $('refresh').onclick = () => load();
+  document.querySelectorAll('[data-no]').forEach(el => el.onclick = () => openReceipt(el.dataset.no));
+  document.querySelectorAll('[data-enr]').forEach(el => el.onclick = () => { PRESELECT = el.dataset.enr; show('payment'); });
+}
+
+const FORMS = {
+  enroll: () => `
+    ${field('Enrollment date', dateIn('date', today()))}
+    ${field('Child name', '<input id="child">')}
+    ${field('Parent phone', '<input id="phone" inputmode="tel" placeholder="01xxxxxxxxx">')}
+    ${field('Course', `<select id="courseSel">${opt('', '— Select —')}${D.courses.map(c => opt(c.name)).join('')}${opt('__other', 'Other course…')}</select>
+      <input id="courseOther" class="hide" placeholder="Course name">`)}
+    <div class="row">
+      <div>${field('Price', '<input type="number" inputmode="decimal" id="price" min="0">')}</div>
+      <div>${field('Discount', '<input type="number" inputmode="decimal" id="discount" min="0" value="0">')}</div>
+    </div>
+    <div class="info" id="calc"></div>
+    <h4>Down payment (optional)</h4>
+    <div class="row">
+      <div>${field('Amount', '<input type="number" inputmode="decimal" id="firstPayment" min="0">')}</div>
+      <div>${field('Method', methodSel())}</div>
+    </div>
+    ${field('Reference / details', '<input id="ref">')}
+    ${field('Next due date', dateIn('nextDue'))}
+    ${field('Notes', '<input id="notes">')}
+    <button id="go">Save enrollment</button>`,
+
+  payment: () => D.enrollments.length === 0
+    ? `<div class="info">No enrollments with a remaining balance. Add an enrollment first.</div>`
+    : `
+    ${field('Child / course', `<select id="enrollment">${opt('', '— Select —')}${D.enrollments.map(e =>
+        opt(e.id, `${e.child} — ${e.course} — ${money(e.remaining)} left`, e.id === PRESELECT)).join('')}</select>`)}
+    <div class="info" id="calc"></div>
+    ${field('Payment date', dateIn('date', today()))}
+    <div class="row">
+      <div>${field('Amount', '<input type="number" inputmode="decimal" id="amount" min="0">')}</div>
+      <div>${field('Method', methodSel())}</div>
+    </div>
+    ${field('Reference / details', '<input id="ref" placeholder="e.g. last 4 digits or transfer ID">')}
+    ${field('Next due date', dateIn('nextDue'))}
+    ${field('Notes', '<input id="notes">')}
+    <button id="go" class="g">Save payment &amp; issue receipt</button>`,
+
+  venue: () => `
+    ${field('Date', dateIn('date', today()))}
+    ${field('Venue', `<select id="venue">${opt('', '— Select —')}${D.venues.map(v => opt(v.name, `${v.name} — ${money(v.rate)} / hour`)).join('')}</select>`)}
+    <div class="row">
+      <div>${field('Hours', '<input type="number" inputmode="decimal" id="hours" min="0" step="0.5">')}</div>
+      <div>${field('Hourly rate', '<input type="number" inputmode="decimal" id="rate" min="0">')}</div>
+    </div>
+    <div class="info" id="calc"></div>
+    ${field('Purpose / course', '<input id="purpose">')}
+    ${field('Notes', '<input id="notes">')}
+    <button id="go">Save booking</button>`,
+
+  expense: () => `
+    ${field('Date', dateIn('date', today()))}
+    ${field('Category', `<select id="category">${opt('', '— Select —')}${D.categories.map(c => opt(c)).join('')}</select>`)}
+    ${field('Description', '<input id="description">')}
+    <div class="row">
+      <div>${field('Amount', '<input type="number" inputmode="decimal" id="amount" min="0">')}</div>
+      <div>${field('Method', methodSel())}</div>
+    </div>
+    <button id="go">Save expense</button>`
+};
+
+const WIRE = {
+  enroll() {
+    const calc = () => {
+      const net = numv('price') - numv('discount');
+      $('calc').innerHTML = `Net: <b>${money(net)}</b> — Remaining after down payment: <b>${money(net - numv('firstPayment'))}</b>`;
+    };
+    $('courseSel').onchange = () => {
+      $('courseOther').classList.toggle('hide', $('courseSel').value !== '__other');
+      const c = D.courses.find(x => x.name === $('courseSel').value);
+      if (c && c.price) $('price').value = c.price;
+      calc();
+    };
+    ['price', 'discount', 'firstPayment'].forEach(id => $(id).oninput = calc);
+    calc();
+  },
+  payment() {
+    if (!$('enrollment')) return;
+    const calc = () => {
+      const e = D.enrollments.find(x => x.id === $('enrollment').value);
+      if (!e) { $('calc').textContent = 'Select a child to see the details'; return; }
+      const after = e.remaining - numv('amount');
+      $('calc').innerHTML =
+        `Total: <b>${money(e.net)}</b> — Paid: <b>${money(e.paid)}</b><br>` +
+        `Remaining now: <b>${money(e.remaining)}</b>` + (e.nextDue ? ` — was due ${esc(e.nextDue)}` : '') + '<br>' +
+        `After this payment: <b class="${after < 0 ? 'neg' : 'pos'}">${money(after)}</b>`;
+    };
+    $('enrollment').onchange = calc;
+    $('amount').oninput = calc;
+    calc();
+  },
+  venue() {
+    const calc = () => $('calc').innerHTML = `Cost: <b>${money(numv('hours') * numv('rate'))}</b>`;
+    $('venue').onchange = () => {
+      const v = D.venues.find(x => x.name === $('venue').value);
+      if (v) $('rate').value = v.rate;
+      calc();
+    };
+    ['hours', 'rate'].forEach(id => $(id).oninput = calc);
+    calc();
+  },
+  expense() {}
+};
+
+function collect(mode) {
+  const ids = ['date', 'child', 'phone', 'price', 'discount', 'firstPayment', 'method', 'ref', 'nextDue', 'notes',
+               'enrollment', 'amount', 'venue', 'hours', 'rate', 'purpose', 'category', 'description'];
+  const f = {};
+  ids.forEach(id => { if ($(id)) f[id] = $(id).value; });
+  if (mode === 'enroll') f.course = $('courseSel').value === '__other' ? val('courseOther') : val('courseSel');
+  return f;
+}
+
+function submit(mode) {
+  clearErr();
+  const btn = $('go');
+  btn.disabled = true;
+  btn.textContent = 'Saving…';
+  api('submitForm', mode, collect(mode)).then(res => {
+    PRESELECT = '';
+    refreshData();
+    if (res.receipt) return openReceipt(res.receipt, res.message);
+    $('main').innerHTML = `<div class="card"><div class="ok">✅ ${esc(res.message)}</div>
+      <button id="again">Add another</button><button class="s" id="home">Home</button></div>`;
+    $('again').onclick = () => show(mode);
+    $('home').onclick = () => show('home');
+  }).catch(e => {
+    showErr(e);
+    btn.disabled = false;
+    btn.textContent = 'Try again';
+  });
+}
+
+function refreshData() {
+  api('getAppData').then(d => { D = d; if (VIEW === 'home') homeView(); }).catch(() => {});
+}
+
+/* ---------- Receipt ---------- */
+function openReceipt(no, message) {
+  clearErr();
+  VIEW = 'receipt';
+  document.querySelectorAll('nav a').forEach(a => a.classList.remove('on'));
+  $('sub').textContent = 'Receipt ' + no;
+  $('main').innerHTML = (message ? `<div class="ok" style="margin-bottom:12px">✅ ${esc(message)}</div>` : '') + 'Loading receipt…';
+  api('getReceiptView', no).then(r => {
+    $('main').innerHTML = (message ? `<div class="ok" style="margin-bottom:12px">✅ ${esc(message)}</div>` : '') + `
+      <iframe id="rframe"></iframe>
+      <a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Send on WhatsApp</a>
+      ${r.pdf ? `<a class="btn pdf" href="${esc(r.pdf)}" target="_blank" rel="noopener">Open PDF</a>` : ''}
+      <div class="btns">
+        <button class="s" id="print">Print</button>
+        <button class="s" id="back">Home</button>
+      </div>
+      ${r.cancelled ? '' : `<button class="r" id="cancel">Cancel this payment</button>
+        <div id="cbox" class="card hide" style="margin-top:8px">
+          ${field('Reason for cancelling', '<input id="reason">')}
+          <button class="r" id="cgo">Confirm cancel</button></div>`}`;
+    $('rframe').srcdoc = r.html;
+    $('print').onclick = () => { try { $('rframe').contentWindow.print(); } catch (e) { window.print(); } };
+    $('back').onclick = () => show('home');
+    if ($('cancel')) {
+      $('cancel').onclick = () => $('cbox').classList.toggle('hide');
+      $('cgo').onclick = () => {
+        $('cgo').disabled = true;
+        api('cancelPayment', no, val('reason')).then(() => { refreshData(); openReceipt(no, 'Payment cancelled'); })
+          .catch(e => { showErr(e); $('cgo').disabled = false; });
+      };
+    }
+  }).catch(showErr);
+}
+
+/* ---------- Start ---------- */
+document.querySelectorAll('nav a').forEach(a => a.onclick = () => show(a.dataset.v));
+PIN = recall('brs_pin');
+if (PIN) load(); else loginView();
+</script>
+</body>
+</html>
