@@ -82,6 +82,7 @@ let VIEW = 'home';
 let PRESELECT = '';
 let PRESELECT_GROUP = '';
 let PRESELECT_AMOUNT = '';
+let PRESELECT_NOTE = '';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -179,7 +180,7 @@ function homeView() {
   $('main').innerHTML = `
     <button class="s" id="manage" style="margin:0 0 12px">🗂 Manage records (view / delete)</button>
     <div class="stats">${stat(0, 'pos')}${stat(1)}${stat(2)}${stat(3)}${stat(4)}${stat(5, 'neg')}${stat(6)}${stat(8)}
-      <div class="stat" id="venueStat" style="grid-column:span 2;cursor:pointer"><div class="l">${esc(pick(9).label)} — tap for the hours report</div>
+      <div class="stat" id="venueStat" style="grid-column:span 2;cursor:pointer"><div class="l">${esc(pick(9).label)} — tap for the monthly hours report</div>
       <div class="v" style="color:#e37400">${money(pick(9).value)}</div></div></div>
     ${due ? `<div class="card" style="margin-top:12px"><h3>Due now / overdue</h3>${due}</div>` : ''}
     <div class="card" style="margin-top:12px"><h3>Recent payments</h3>${recent}</div>
@@ -268,14 +269,14 @@ const FORMS = {
     <button id="go">Save booking</button>`,
 
   venuePay: () => `
-    <div class="info" style="margin-top:0">Record what you actually paid the venue. Only recorded payments count as expenses.</div>
+    <div class="info" style="margin-top:0">Record the rent you actually paid (monthly, at the end of the month). Only recorded payments count as expenses.</div>
     ${field('Venue', `<select id="venue">${D.venues.map(v => opt(v.name, v.name, v.name === PRESELECT)).join('')}</select>`)}
     ${field('Payment date', dateIn('date', today()))}
     <div class="row">
       <div>${field('Amount paid', '<input type="number" inputmode="decimal" id="amount" min="0">')}</div>
       <div>${field('Method', methodSel())}</div>
     </div>
-    ${field('Note (e.g. which period it covers)', '<input id="notes" placeholder="e.g. December 1–15">')}
+    ${field('Note (e.g. which period it covers)', '<input id="notes" placeholder="e.g. Rent for December 2026">')}
     <button id="go" class="g">Save venue payment</button>`,
 
   expense: () => `
@@ -373,7 +374,11 @@ const WIRE = {
     ['hours', 'rate'].forEach(id => $(id).oninput = calc);
     calc();
   },
-  venuePay() { if (PRESELECT_AMOUNT) $('amount').value = PRESELECT_AMOUNT; PRESELECT_AMOUNT = ''; PRESELECT = ''; },
+  venuePay() {
+    if (PRESELECT_AMOUNT) $('amount').value = PRESELECT_AMOUNT;
+    if (PRESELECT_NOTE) $('notes').value = PRESELECT_NOTE;
+    PRESELECT_AMOUNT = ''; PRESELECT_NOTE = ''; PRESELECT = '';
+  },
   expense() {}
 };
 
@@ -501,17 +506,19 @@ function venueReport(month) {
     const venues = r.venues.length ? r.venues.map(v => `
       <div class="card">
         <h3>${esc(v.name)} — ${esc(mName(r.month))}</h3>
+        <div class="${r.monthClosed ? 'ok' : 'info'}" style="margin:0 0 10px">${r.monthClosed
+          ? 'Month finished: the rent for this month is due.'
+          : 'Month still running: the rent is paid at the end of the month.'}</div>
         <div class="stats">
-          <div class="stat"><div class="l">Hours worked (done)</div><div class="v">${hrs(v.doneHours)}</div></div>
-          <div class="stat"><div class="l">Cost of hours worked</div><div class="v">${money(v.doneCost)}</div></div>
-          <div class="stat"><div class="l">Still scheduled this month</div><div class="v" style="color:#5f6368">${hrs(v.upcomingHours)}</div></div>
-          <div class="stat"><div class="l">Cost if all scheduled happen</div><div class="v" style="color:#5f6368">${money(v.upcomingCost)}</div></div>
-          <div class="stat"><div class="l">Paid this month</div><div class="v pos">${money(v.paidMonth)}</div></div>
-          <div class="stat"><div class="l">Full month total (done + scheduled)</div><div class="v">${money(v.doneCost + v.upcomingCost)}</div></div>
+          <div class="stat"><div class="l">Hours this month (all sessions)</div><div class="v">${hrs(v.monthHours)}</div></div>
+          <div class="stat"><div class="l">Rent for this month</div><div class="v">${money(v.monthTotal)}</div></div>
+          <div class="stat"><div class="l">Done so far</div><div class="v">${hrs(v.doneHours)} · ${money(v.doneCost)}</div></div>
+          <div class="stat"><div class="l">Still scheduled</div><div class="v" style="color:#5f6368">${hrs(v.upcomingHours)} · ${money(v.upcomingCost)}</div></div>
+          <div class="stat" style="grid-column:span 2"><div class="l">Paid (recorded in this month)</div><div class="v pos">${money(v.paidMonth)}</div></div>
         </div>
-        <div class="info">Up to today, all months: worked <b>${money(v.owedToDate)}</b> · paid <b>${money(v.paidToDate)}</b><br>
-          You still owe: <b class="${v.balance > 0 ? 'neg' : 'pos'}">${money(v.balance)}</b></div>
-        <button class="g pay" data-venue="${esc(v.name)}" data-amount="${v.balance > 0 ? v.balance : ''}">Record a payment to ${esc(v.name)}</button>
+        <div class="info">Finished months: rent <b>${money(v.owedToDate)}</b> · paid <b>${money(v.paidToDate)}</b><br>
+          Due now: <b class="${v.balance > 0 ? 'neg' : 'pos'}">${money(v.balance)}</b></div>
+        <button class="g pay" data-venue="${esc(v.name)}" data-amount="${r.monthClosed ? v.monthTotal : (v.balance > 0 ? v.balance : '')}" data-note="Rent for ${esc(mName(r.monthClosed ? r.month : r.months.find(m => m < r.month) || r.month))}">Record a payment to ${esc(v.name)}</button>
       </div>`).join('') : '<div class="card m">No venue hours in this month.</div>';
     const days = r.days.length ? r.days.map(d => `
       <div class="item" style="align-items:flex-start">
@@ -531,7 +538,7 @@ function venueReport(month) {
     $('month').onchange = () => venueReport($('month').value);
     $('manual').onclick = () => show('venue');
     document.querySelectorAll('.pay').forEach(b => b.onclick = () => {
-      PRESELECT = b.dataset.venue; PRESELECT_AMOUNT = b.dataset.amount; show('venuePay');
+      PRESELECT = b.dataset.venue; PRESELECT_AMOUNT = b.dataset.amount; PRESELECT_NOTE = b.dataset.note; show('venuePay');
     });
   }).catch(showErr);
 }
