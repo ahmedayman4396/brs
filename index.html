@@ -71,7 +71,7 @@
   <a data-v="groups"><b>👥</b>Groups</a>
   <a data-v="payment"><b>💵</b>Payment</a>
   <a data-v="enroll"><b>➕</b>Enroll</a>
-  <a data-v="venue"><b>🏢</b>Venue</a>
+  <a data-v="venues"><b>🏢</b>Venue</a>
   <a data-v="expense"><b>🧾</b>Expense</a>
 </nav>
 
@@ -81,6 +81,7 @@ let D = null;
 let VIEW = 'home';
 let PRESELECT = '';
 let PRESELECT_GROUP = '';
+let PRESELECT_AMOUNT = '';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -147,10 +148,12 @@ function show(v) {
   VIEW = v;
   clearErr();
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
-  $('sub').textContent = { home: 'Overview', groups: 'Groups', group: 'New group', records: 'Manage records', payment: 'Record payment', enroll: 'New enrollment', venue: 'Venue booking', expense: 'Expense' }[v] || '';
+  $('sub').textContent = { home: 'Overview', groups: 'Groups', group: 'New group', records: 'Manage records', payment: 'Record payment', enroll: 'New enrollment', venue: 'Manual venue booking', venuePay: 'Pay the venue', venues: 'Venue hours & rent', expense: 'Expense' }[v] || '';
   if (v === 'home') return homeView();
   if (v === 'groups') return groupsView();
   if (v === 'records') return recordsView('payments');
+  if (v === 'venues') return venueReport();
+  if (v === 'venue' || v === 'venuePay') document.querySelector('nav a[data-v=venues]').classList.add('on');
   if (v === 'group') document.querySelector('nav a[data-v=groups]').classList.add('on');
   $('main').innerHTML = `<div class="card">${FORMS[v]()}</div>`;
   WIRE[v]();
@@ -175,12 +178,15 @@ function homeView() {
       <div class="a neg">${money(e.remaining)}</div></div>`).join('');
   $('main').innerHTML = `
     <button class="s" id="manage" style="margin:0 0 12px">🗂 Manage records (view / delete)</button>
-    <div class="stats">${stat(0, 'pos')}${stat(1)}${stat(2)}${stat(3)}${stat(4)}${stat(5, 'neg')}${stat(6)}${stat(8)}</div>
+    <div class="stats">${stat(0, 'pos')}${stat(1)}${stat(2)}${stat(3)}${stat(4)}${stat(5, 'neg')}${stat(6)}${stat(8)}
+      <div class="stat" id="venueStat" style="grid-column:span 2;cursor:pointer"><div class="l">${esc(pick(9).label)} — tap for the hours report</div>
+      <div class="v" style="color:#e37400">${money(pick(9).value)}</div></div></div>
     ${due ? `<div class="card" style="margin-top:12px"><h3>Due now / overdue</h3>${due}</div>` : ''}
     <div class="card" style="margin-top:12px"><h3>Recent payments</h3>${recent}</div>
     <button class="s" id="refresh">Refresh</button>`;
   $('refresh').onclick = () => load();
   $('manage').onclick = () => show('records');
+  $('venueStat').onclick = () => show('venues');
   document.querySelectorAll('[data-no]').forEach(el => el.onclick = () => openReceipt(el.dataset.no));
   document.querySelectorAll('[data-enr]').forEach(el => el.onclick = () => { PRESELECT = el.dataset.enr; show('payment'); });
 }
@@ -260,6 +266,17 @@ const FORMS = {
     ${field('Purpose / course', '<input id="purpose">')}
     ${field('Notes', '<input id="notes">')}
     <button id="go">Save booking</button>`,
+
+  venuePay: () => `
+    <div class="info" style="margin-top:0">Record what you actually paid the venue. Only recorded payments count as expenses.</div>
+    ${field('Venue', `<select id="venue">${D.venues.map(v => opt(v.name, v.name, v.name === PRESELECT)).join('')}</select>`)}
+    ${field('Payment date', dateIn('date', today()))}
+    <div class="row">
+      <div>${field('Amount paid', '<input type="number" inputmode="decimal" id="amount" min="0">')}</div>
+      <div>${field('Method', methodSel())}</div>
+    </div>
+    ${field('Note (e.g. which period it covers)', '<input id="notes" placeholder="e.g. December 1–15">')}
+    <button id="go" class="g">Save venue payment</button>`,
 
   expense: () => `
     ${field('Date', dateIn('date', today()))}
@@ -356,6 +373,7 @@ const WIRE = {
     ['hours', 'rate'].forEach(id => $(id).oninput = calc);
     calc();
   },
+  venuePay() { if (PRESELECT_AMOUNT) $('amount').value = PRESELECT_AMOUNT; PRESELECT_AMOUNT = ''; PRESELECT = ''; },
   expense() {}
 };
 
@@ -384,7 +402,7 @@ function submit(mode) {
     $('main').innerHTML = `<div class="card"><div class="ok">✅ ${esc(res.message)}</div>
       <button id="again">Add another</button><button class="s" id="home">Home</button></div>`;
     $('again').onclick = () => show(mode);
-    $('home').onclick = () => show('home');
+    $('home').onclick = () => show(mode === 'venuePay' || mode === 'venue' ? 'venues' : 'home');
   }).catch(e => {
     showErr(e);
     btn.disabled = false;
@@ -407,7 +425,7 @@ function groupsView() {
       </div>
       <div class="m" style="margin-top:6px">Session ${Math.min(g.done + 1, g.sessions)} of ${g.sessions}` +
       `${g.nextDate ? ' · next ' + esc(g.nextDate) : ' · finished'}</div>
-      <div class="m">Collected <b class="pos">${money(g.paid)}</b> · Remaining <b class="neg">${money(g.remaining)}</b> · Venue ${money(g.venueCost)}</div>
+      <div class="m">Collected <b class="pos">${money(g.paid)}</b> · Remaining <b class="neg">${money(g.remaining)}</b> · Venue (all sessions) ${money(g.venueCost)}</div>
     </div>`).join('') : '<div class="card m">No groups yet.</div>';
   $('main').innerHTML = `<button id="newg" style="margin:0 0 12px">+ New group</button>${list}`;
   $('newg').onclick = () => show('group');
@@ -439,7 +457,7 @@ function groupDetail(id, message) {
         <div class="m">${esc(g.course)} · ${money(g.price)} per child</div>
         <div class="m">Every ${esc(g.day)} at ${esc(g.time)} · ${g.hours} h · ${esc(g.venue)}</div>
         <div class="m">${esc(g.startDate)} → ${esc(g.endDate)} · ${g.sessions} sessions</div>
-        <div class="m">Collected <b class="pos">${money(g.paid)}</b> · Remaining <b class="neg">${money(g.remaining)}</b> · Venue cost ${money(g.venueCost)}</div>
+        <div class="m">Collected <b class="pos">${money(g.paid)}</b> · Remaining <b class="neg">${money(g.remaining)}</b> · Venue (all sessions) ${money(g.venueCost)}</div>
       </div>
       <div class="card"><h3>Children (${g.students.length})</h3>${kids}
         <button id="addkid" style="margin-top:10px">+ Enroll a child in this group</button></div>
@@ -467,6 +485,54 @@ function groupDetail(id, message) {
         .then(r => { refreshData(); groupDetail(id, r.message); })
         .catch(e => { showErr(e); $('cgo').disabled = false; });
     };
+  }).catch(showErr);
+}
+
+/* ---------- Venue hours report ---------- */
+function venueReport(month) {
+  clearErr();
+  VIEW = 'venues';
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === 'venues'));
+  $('sub').textContent = 'Venue hours & rent';
+  $('main').innerHTML = '<div class="card">Loading report…</div>';
+  api('getVenueReport', month || '').then(r => {
+    const mName = m => new Date(m + '-01T00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const hrs = h => (Math.round(h * 100) / 100) + ' h';
+    const venues = r.venues.length ? r.venues.map(v => `
+      <div class="card">
+        <h3>${esc(v.name)} — ${esc(mName(r.month))}</h3>
+        <div class="stats">
+          <div class="stat"><div class="l">Hours worked (done)</div><div class="v">${hrs(v.doneHours)}</div></div>
+          <div class="stat"><div class="l">Cost of hours worked</div><div class="v">${money(v.doneCost)}</div></div>
+          <div class="stat"><div class="l">Still scheduled this month</div><div class="v" style="color:#5f6368">${hrs(v.upcomingHours)}</div></div>
+          <div class="stat"><div class="l">Cost if all scheduled happen</div><div class="v" style="color:#5f6368">${money(v.upcomingCost)}</div></div>
+          <div class="stat"><div class="l">Paid this month</div><div class="v pos">${money(v.paidMonth)}</div></div>
+          <div class="stat"><div class="l">Full month total (done + scheduled)</div><div class="v">${money(v.doneCost + v.upcomingCost)}</div></div>
+        </div>
+        <div class="info">Up to today, all months: worked <b>${money(v.owedToDate)}</b> · paid <b>${money(v.paidToDate)}</b><br>
+          You still owe: <b class="${v.balance > 0 ? 'neg' : 'pos'}">${money(v.balance)}</b></div>
+        <button class="g pay" data-venue="${esc(v.name)}" data-amount="${v.balance > 0 ? v.balance : ''}">Record a payment to ${esc(v.name)}</button>
+      </div>`).join('') : '<div class="card m">No venue hours in this month.</div>';
+    const days = r.days.length ? r.days.map(d => `
+      <div class="item" style="align-items:flex-start">
+        <div><div class="t">${esc(d.weekday)} ${esc(d.date)} ${d.done ? '' : '<span class="m">· scheduled</span>'}</div>
+        ${d.items.map(x => `<div class="m">${esc(x.what)} · ${esc(x.venue)}${x.time ? ' · ' + esc(x.time) : ''} · ${hrs(x.hours)} × ${money(x.rate)}</div>`).join('')}</div>
+        <div class="a" style="${d.done ? '' : 'color:#9aa0a6'}">${hrs(d.hours)}<div class="m">${money(d.cost)}</div></div>
+      </div>`).join('') : '<div class="m">Nothing this month.</div>';
+    const pays = r.payments.length ? r.payments.map(p => `
+      <div class="item"><div><div class="t">${esc(p.desc)}</div><div class="m">${esc(p.date)}${p.method ? ' · ' + esc(p.method) : ''}</div></div>
+      <div class="a pos">${money(p.amount)}</div></div>`).join('') : '<div class="m">No venue payments recorded this month.</div>';
+    $('main').innerHTML = `
+      <select id="month" style="margin:0 0 12px">${r.months.map(m => opt(m, mName(m), m === r.month)).join('')}</select>
+      ${venues}
+      <div class="card"><h3>Day by day</h3>${days}</div>
+      <div class="card"><h3>Venue payments this month</h3>${pays}</div>
+      <button class="s" id="manual">+ Manual venue booking (not part of a group)</button>`;
+    $('month').onchange = () => venueReport($('month').value);
+    $('manual').onclick = () => show('venue');
+    document.querySelectorAll('.pay').forEach(b => b.onclick = () => {
+      PRESELECT = b.dataset.venue; PRESELECT_AMOUNT = b.dataset.amount; show('venuePay');
+    });
   }).catch(showErr);
 }
 
